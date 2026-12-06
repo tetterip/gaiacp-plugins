@@ -1,6 +1,6 @@
 {
     "format": 1,
-    "generated_at": "2026-12-06T21:19:21Z",
+    "generated_at": "2026-12-06T21:26:25Z",
     "plugins": [
         {
             "folder": "Aade",
@@ -464,6 +464,17 @@
             "licence": "GPL-3.0-or-later",
             "official": true,
             "versions": [
+                {
+                    "version": "1.0.3",
+                    "requires": "0.9.0",
+                    "php": "8.3",
+                    "released_at": "2026-12-06T21:26:25Z",
+                    "url": "zips/PiraeusBank-1.0.3.zip",
+                    "sha256": "d170ec408b7c58de950b0e3e7b4b2e7ed4dc4210667623570ba28939ecc90cd5",
+                    "size": 50603,
+                    "changelog": "- A payment the bank approved is recorded even when a \"failed\" or \"cancelled\" answer for it arrived first. Those answers\n  carry no signature, so before this an approval that came after one was ignored and the notice stayed unpaid",
+                    "source": "1bfe1b323cd17bfbcbb87876bb2148fc3de9df3109fbabb1f363e529468c12ed"
+                },
                 {
                     "version": "1.0.2",
                     "requires": "0.9.0",
