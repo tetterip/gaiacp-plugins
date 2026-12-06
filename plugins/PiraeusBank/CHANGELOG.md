@@ -2,6 +2,11 @@
 
 Every version of this plugin, newest first. The version is in `plugin.json`; it is installed from the plugin catalogue.
 
+## [1.0.3] - 2026-12-06
+
+- A payment the bank approved is recorded even when a "failed" or "cancelled" answer for it arrived first. Those answers
+  carry no signature, so before this an approval that came after one was ignored and the notice stayed unpaid
+
 ## [1.0.2] - 2026-11-20
 
 - The script that sends the form to the bank carries the page's nonce, so it runs under GaiaCP's Content-Security-Policy
