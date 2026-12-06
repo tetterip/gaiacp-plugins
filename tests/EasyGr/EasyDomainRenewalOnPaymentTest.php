@@ -42,7 +42,11 @@ class EasyDomainRenewalOnPaymentTest extends TestCase
         $recorder = $this->pay($service);
 
         $this->assertNull($recorder->renewalError);
-        $this->assertSame([[EasyRegistrar::RENEW, ['domain' => 'acme.gr', 'years' => '2']]], $this->easyCalls);
+        // GaiaCP reads the expiry first, so a domain already renewed at the registrar is not renewed twice
+        $this->assertSame([
+            [EasyRegistrar::SYNC, ['domain' => 'acme.gr']],
+            [EasyRegistrar::RENEW, ['domain' => 'acme.gr', 'years' => '2']],
+        ], $this->easyCalls);
         $this->assertSame('2028-11-01', $this->easyDomains['acme.gr']['expires']);
         $this->assertTrue(ActivityLog::where('event', 'domain.renewed')->exists());
     }
@@ -54,7 +58,7 @@ class EasyDomainRenewalOnPaymentTest extends TestCase
 
         $this->pay($service);
 
-        $this->assertSame([EasyRegistrar::RENEW], $this->easyActions());
+        $this->assertSame([EasyRegistrar::SYNC, EasyRegistrar::RENEW], $this->easyActions());
     }
 
     public function test_first_payment_of_a_pending_domain_does_not_renew(): void
@@ -87,6 +91,7 @@ class EasyDomainRenewalOnPaymentTest extends TestCase
     public function test_registrar_failure_keeps_the_payment(): void
     {
         $service = Service::factory()->domain()->create(['domain' => 'acme.gr', 'start_date' => '2025-11-01', 'next_due_date' => '2026-11-01']);
+        $this->easyDomains['acme.gr'] = ['expires' => '2026-11-01'];
         $this->easyFailures[EasyRegistrar::RENEW] = ['2304' => 'Status prohibits renew'];
 
         $recorder = $this->pay($service);
@@ -95,6 +100,17 @@ class EasyDomainRenewalOnPaymentTest extends TestCase
         $this->assertSame('2027-11-01', $service->refresh()->next_due_date->toDateString());
         $this->assertSame(1, $service->payments()->count());
         $this->assertTrue(ActivityLog::where('event', 'provisioning.failed')->exists());
+    }
+
+    public function test_an_expiry_that_cannot_be_read_does_not_renew(): void
+    {
+        $service = Service::factory()->domain()->create(['domain' => 'acme.gr', 'start_date' => '2025-11-01', 'next_due_date' => '2026-11-01']);
+
+        $recorder = $this->pay($service); // acme.gr is not in the easy.gr account
+
+        $this->assertStringContainsString('Could not read the expiry date at the registrar', (string) $recorder->renewalError);
+        $this->assertSame([EasyRegistrar::SYNC], $this->easyActions());
+        $this->assertSame(1, $service->payments()->count());
     }
 
     public function test_no_registrar_for_the_tld_is_reported(): void
