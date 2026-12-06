@@ -1,6 +1,6 @@
 {
     "format": 1,
-    "generated_at": "2026-12-06T14:38:39Z",
+    "generated_at": "2026-12-06T21:19:21Z",
     "plugins": [
         {
             "folder": "Aade",
@@ -355,6 +355,17 @@
             "licence": "GPL-3.0-or-later",
             "official": true,
             "versions": [
+                {
+                    "version": "1.1.2",
+                    "requires": "0.12.0",
+                    "php": "8.3",
+                    "released_at": "2026-12-06T21:19:21Z",
+                    "url": "zips/Iris-1.1.2.zip",
+                    "sha256": "ff41d5f830a692fe0f83d84965bb9d1408463db884b7ef93fd52d0d6934cd45d",
+                    "size": 20519,
+                    "changelog": "- Reads the date format from `App\\Support\\Region::dateFormat()` (GaiaCP deprecates the older helper in 1.0), so it\n  now needs GaiaCP 0.12.0 or newer. No change to how it works.",
+                    "source": "626320fe589e08dc63391c8580e0986d8615ebb09d5af348fde5b6cb2adc5879"
+                },
                 {
                     "version": "1.1.1",
                     "requires": "0.9.0",
