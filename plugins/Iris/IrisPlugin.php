@@ -8,8 +8,8 @@ use App\Enums\InvoiceStatus;
 use App\Models\Invoice;
 use App\Payments\PaymentModule;
 use App\Plugins\Plugin;
-use App\Providers\AppServiceProvider;
 use App\Support\Money;
+use App\Support\Region;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Filament\Support\Icons\Heroicon;
@@ -145,7 +145,7 @@ class IrisPlugin extends Plugin implements PaymentModule
         }
 
         $html .= PaymentClaims::waiting($invoice)
-            ? '<p style="font-size:0.875rem;font-weight:600">'.e(__('You told us on :date that you paid. We are checking for it.', ['date' => $invoice->payment_claimed_at->format(AppServiceProvider::dateFormat().' H:i')])).'</p>'
+            ? '<p style="font-size:0.875rem;font-weight:600">'.e(__('You told us on :date that you paid. We are checking for it.', ['date' => $invoice->payment_claimed_at->format(Region::dateFormat().' H:i')])).'</p>'
             : '<p style="font-size:0.875rem">'.e(__('Once you have paid, press I\'ve paid so we know to look for it.')).'</p>';
 
         return new HtmlString($html.'</div>');
