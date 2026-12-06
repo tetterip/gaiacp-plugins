@@ -2,6 +2,11 @@
 
 Every version of this plugin, newest first. The version is in `plugin.json`; it is installed from the plugin catalogue.
 
+## [1.1.2] - 2026-12-06
+
+- Reads the date format from `App\Support\Region::dateFormat()` (GaiaCP deprecates the older helper in 1.0), so it
+  now needs GaiaCP 0.12.0 or newer. No change to how it works.
+
 ## [1.1.1] - 2026-11-17
 
 - Moved out of GaiaCP into the plugin catalogue: install it under Settings → System → Plugin catalogue. An install that
