@@ -20,7 +20,7 @@ use Throwable;
  * MerchantReference to the bank (form()) and comes back to one of the addresses registered with the bank (answer()).
  * Only an answer whose HashKey checks with that payment's ticket records it (RecordInvoicePayment, method
  * "piraeusbank", reference = the bank's transaction ID), once. A refusal without a HashKey (the bank sends declines that
- * way) only closes the payment, which needs the reference's random part. The bank can't be asked later, so a payment
+ * way) only closes the payment, which needs the reference's random part, and a signed approval after it still counts. The bank can't be asked later, so a payment
  * that never got an answer is closed by expire(), and an IRIS transfer still pending is left for an admin.
  */
 class PiraeusBankPayments
@@ -268,9 +268,10 @@ class PiraeusBankPayments
     /** @param  array<string, string>  $details */
     private function settle(PiraeusBankPayment $payment, array $details): PiraeusBankPayment
     {
-        // Whoever turns it to processing records it; a repeated answer finds it taken.
+        // Whoever turns it to processing records it; a repeated answer finds it taken. A payment closed as cancelled or
+        // failed is still taken: those answers come without a HashKey, so they never outweigh the bank's signed approval.
         $claimed = PiraeusBankPayment::query()->whereKey($payment->id)
-            ->whereIn('status', [PiraeusBankPayment::OPEN, PiraeusBankPayment::EXPIRED, PiraeusBankPayment::PENDING])
+            ->whereIn('status', [PiraeusBankPayment::OPEN, PiraeusBankPayment::EXPIRED, PiraeusBankPayment::PENDING, PiraeusBankPayment::CANCELLED, PiraeusBankPayment::FAILED])
             ->update(['status' => PiraeusBankPayment::PROCESSING, 'updated_at' => now()] + $details);
         $payment->refresh();
 
@@ -309,8 +310,8 @@ class PiraeusBankPayments
     /** @param  array<string, string>  $details */
     private function pending(PiraeusBankPayment $payment, array $details): PiraeusBankPayment
     {
-        $changed = PiraeusBankPayment::query()->whereKey($payment->id)->whereIn('status', [PiraeusBankPayment::OPEN, PiraeusBankPayment::EXPIRED])
-            ->update(['status' => PiraeusBankPayment::PENDING, 'updated_at' => now()] + $details);
+        $changed = PiraeusBankPayment::query()->whereKey($payment->id)->whereIn('status', [PiraeusBankPayment::OPEN, PiraeusBankPayment::EXPIRED, PiraeusBankPayment::CANCELLED, PiraeusBankPayment::FAILED])
+            ->update(['status' => PiraeusBankPayment::PENDING, 'error' => null, 'updated_at' => now()] + $details);
         $payment->refresh();
 
         if ($changed > 0) {

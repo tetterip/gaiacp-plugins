@@ -308,6 +308,39 @@ class PiraeusBankPaymentsTest extends TestCase
         $this->assertSame(PiraeusBankPayment::PAID, $payment->fresh()->status);
     }
 
+    public function test_a_signed_approval_after_an_unsigned_refusal_or_cancel_still_counts(): void
+    {
+        // Anyone holding the reference can open the fail and cancel addresses without a HashKey: that must not stop
+        // the bank's own signed approval from being recorded.
+        $payment = $this->start();
+        $this->answer($payment, ['ResponseCode' => '05', 'StatusFlag' => 'Failure'], 'fail', null);
+        $this->assertSame(PiraeusBankPayment::FAILED, $payment->fresh()->status);
+
+        $this->answer($payment);
+        $this->assertSame(PiraeusBankPayment::PAID, $payment->fresh()->status);
+        $this->assertSame(InvoiceStatus::Paid, $this->notice->fresh()->status);
+
+        // The same after a cancel, here on a second notice's payment; a repeated approval records nothing more.
+        $due = CarbonImmutable::today()->addDays(10);
+        $this->notice = Invoice::create([
+            'number' => Invoice::nextNumber(now()), 'client_id' => $this->client->id, 'date' => today(), 'due_date' => $due->addYear(),
+            'currency' => 'EUR', 'subtotal_cents' => 6000, 'tax_cents' => 0, 'total_cents' => 6000,
+        ]);
+        $this->notice->items()->create([
+            'service_id' => $this->service->id, 'description' => 'Web hosting maria.gr', 'due_date' => $due->addYear(), 'period_end' => $due->addYears(2),
+            'amount_cents' => 6000, 'tax_cents' => 0, 'total_cents' => 6000,
+        ]);
+        Livewire::test(ViewPaymentNotice::class, ['record' => $this->notice->getRouteKey()])->callAction('payWithPiraeusBank');
+        $second = PiraeusBankPayment::query()->latest('id')->first();
+        $this->get('/webhooks/piraeusbank/cancel?MerchantReference='.$second->reference);
+        $this->assertSame(PiraeusBankPayment::CANCELLED, $second->fresh()->status);
+
+        $this->answer($second, ['TransactionId' => '987655']);
+        $this->answer($second, ['TransactionId' => '987655']);
+        $this->assertSame(PiraeusBankPayment::PAID, $second->fresh()->status);
+        $this->assertSame(2, Payment::count());
+    }
+
     public function test_the_pay_page_is_only_for_the_notices_client(): void
     {
         $payment = $this->start();
