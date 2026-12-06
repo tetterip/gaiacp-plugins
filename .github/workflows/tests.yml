@@ -1,14 +1,15 @@
 name: Test plugins
 
 # Runs every plugin's tests (tests/<Folder>/) inside the latest GaiaCP, plus GaiaCP's translation and plugin API checks,
-# so a plugin that stops working with GaiaCP shows up here. Mondays too: a change in GaiaCP can break a plugin that
-# did not change.
+# so a plugin that stops working with GaiaCP shows up here. Every morning too: a change in GaiaCP can break a plugin
+# that did not change. A failed morning run opens an issue (or adds a comment to the one still open), so it is seen.
 on:
   pull_request:
   push:
     branches: [main]
   schedule:
-    - cron: '0 6 * * 1'
+    - cron: '0 6 * * *'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -46,3 +47,29 @@ jobs:
 
       - name: Tests
         run: bash catalogue/bin/test-plugins gaiacp
+
+  report:
+    name: Report a failed scheduled run
+    needs: tests
+    if: failure() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+
+    steps:
+      - name: Open or update the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TITLE: The plugins' tests fail against GaiaCP main
+        run: |
+          number="$(gh issue list --repo "$REPO" --state open --search "in:title \"$TITLE\"" --json number --jq '.[0].number // empty')"
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --repo "$REPO" --body "Still failing: $RUN_URL"
+          else
+            gh issue create --repo "$REPO" --title "$TITLE" \
+              --body "The scheduled run of the plugins' tests against GaiaCP main failed: $RUN_URL
+
+          A change in GaiaCP may have broken a plugin, or a test may expect the old behaviour. Close this issue once the run is green again."
+          fi
