@@ -1,6 +1,6 @@
 {
     "format": 1,
-    "generated_at": "2026-12-07T06:47:11Z",
+    "generated_at": "2026-12-07T06:50:58Z",
     "plugins": [
         {
             "folder": "Aade",
@@ -550,6 +550,17 @@
             "licence": "GPL-3.0-or-later",
             "official": true,
             "versions": [
+                {
+                    "version": "1.0.7",
+                    "requires": "0.12.0",
+                    "php": "8.3",
+                    "released_at": "2026-12-07T06:50:58Z",
+                    "url": "zips/Telegram-1.0.7.zip",
+                    "sha256": "3aa7e09262a29d59cc6cf5993ce7f2d30fdeaa430ec1be03cd2ce21df863e9fc",
+                    "size": 26102,
+                    "changelog": "- Reads the date format from `App\\Support\\Region::dateFormat()` (GaiaCP deprecates the older helper in 1.0), so it\n  now needs GaiaCP 0.12.0 or newer. No change to how it works.",
+                    "source": "48ed1af18a8b70853a91efd4db3055527869fcbaaab75257bea64e3c1bbbeaf9"
+                },
                 {
                     "version": "1.0.6",
                     "requires": "0.1.0",
