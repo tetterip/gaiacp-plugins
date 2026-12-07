@@ -12,8 +12,8 @@ use App\Models\Server;
 use App\Models\Ticket;
 use App\Monitoring\MonitorStatus;
 use App\Monitoring\UptimeHistory;
-use App\Providers\AppServiceProvider;
 use App\Support\Money;
+use App\Support\Region;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 
@@ -83,7 +83,7 @@ class TelegramCommands
             $text .= "\n".($i + 1).'. '.e(self::client($line['client'])).' – '.e(__(':amount (:count, since :date)', [
                 'amount' => Money::format($line['total'], $line['currency']),
                 'count' => $line['count'],
-                'date' => $line['oldest']->format(AppServiceProvider::dateFormat()),
+                'date' => $line['oldest']->format(Region::dateFormat()),
             ]));
         }
 
@@ -102,7 +102,7 @@ class TelegramCommands
         $orders = Order::query()->where('created_at', '>=', $today)->where('created_at', '<', $today->addDay())->count();
         $tickets = Ticket::query()->where('created_at', '>=', $today)->where('created_at', '<', $today->addDay())->count();
 
-        return '📅 <b>'.e(__('Today, :date', ['date' => $today->format(AppServiceProvider::dateFormat())])).'</b>'
+        return '📅 <b>'.e(__('Today, :date', ['date' => $today->format(Region::dateFormat())])).'</b>'
             ."\n💶 ".e(__('Payments: :count, :total', ['count' => $payments->count(), 'total' => $payments->isEmpty() ? Money::format(0, (string) config('gaiacp.currency', 'EUR')) : self::totals($payments, 'amount_cents')]))
             ."\n🛒 ".e(__('New orders: :count', ['count' => $orders]))
             ."\n🎫 ".e(__('New tickets: :count', ['count' => $tickets]));
