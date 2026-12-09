@@ -2,6 +2,11 @@
 
 Every version of this plugin, newest first. The version is in `plugin.json`; it is installed from the plugin catalogue.
 
+## [1.0.4] - 2026-12-09
+
+- The notification's preview text is escaped like the message itself, so a ticket subject such as `<!channel>` no longer
+  mentions the whole channel.
+
 ## [1.0.3] - 2026-11-22
 
 - Moved out of GaiaCP into the plugin catalogue: install it under Settings → System → Plugin catalogue. An install that

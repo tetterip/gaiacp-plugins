@@ -96,6 +96,7 @@ class TelegramBotTest extends TestCase
 
     public function test_settings_find_the_chat_keep_the_token_secret_and_set_the_webhook(): void
     {
+        config(['gaiacp.debug.module_log' => true]);
         $this->actingAs(User::factory()->create());
         config(['gaiacp.telegram.bot_token' => null, 'gaiacp.telegram.chat_id' => null, 'gaiacp.telegram.commands' => false]);
         Http::fake([
@@ -119,6 +120,11 @@ class TelegramBotTest extends TestCase
             && $request['url'] === route('webhooks.telegram')
             && $request['secret_token'] === TelegramApi::webhookSecret(self::TOKEN));
         Http::assertSent(fn (Request $request) => str_ends_with($request->url(), '/setMyCommands') && $request['commands'][0]['command'] === 'owed');
+        // Neither the bot token nor the webhook's secret is kept in the module log
+        $logged = \App\Models\ModuleLog::query()->get()->toJson();
+        $this->assertStringContainsString('setWebhook', $logged);
+        $this->assertStringNotContainsString(TelegramApi::webhookSecret(self::TOKEN), $logged);
+        $this->assertStringNotContainsString(self::TOKEN, $logged);
 
         Livewire::test(TelegramSettings::class)->assertSet('data.telegram.bot_token', null)->set('data.telegram.commands', false)->call('save');
         Http::assertSent(fn (Request $request) => str_ends_with($request->url(), '/deleteWebhook'));

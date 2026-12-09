@@ -2,6 +2,10 @@
 
 Every version of this plugin, newest first. The version is in `plugin.json`; it is installed from the plugin catalogue.
 
+## [1.0.8] - 2026-12-09
+
+- The webhook's secret, sent to Telegram when Commands are turned on, is masked in the module log like the bot token.
+
 ## [1.0.7] - 2026-12-07
 
 - Reads the date format from `App\Support\Region::dateFormat()` (GaiaCP deprecates the older helper in 1.0), so it

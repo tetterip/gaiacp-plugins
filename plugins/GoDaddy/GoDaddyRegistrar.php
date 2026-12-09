@@ -85,7 +85,7 @@ class GoDaddyRegistrar implements ChecksAvailability, DomainRegistrar, ManagesDo
 
     public function transfer(string $domain, string $eppCode, Client $registrant): void
     {
-        $this->client->call('POST', 'v1/domains/'.self::normal($domain).'/transfer', [
+        $this->client->call('POST', 'v1/domains/'.self::segment($domain).'/transfer', [
             'authCode' => $eppCode,
             'consent' => $this->consent($domain),
             'period' => 1,
@@ -97,7 +97,7 @@ class GoDaddyRegistrar implements ChecksAvailability, DomainRegistrar, ManagesDo
 
     public function renew(string $domain, int $years): void
     {
-        $this->client->call('POST', 'v1/domains/'.self::normal($domain).'/renew', ['period' => $years], timeout: 120);
+        $this->client->call('POST', 'v1/domains/'.self::segment($domain).'/renew', ['period' => $years], timeout: 120);
         unset($this->domains[self::normal($domain)]);
     }
 
@@ -156,7 +156,7 @@ class GoDaddyRegistrar implements ChecksAvailability, DomainRegistrar, ManagesDo
         }
 
         if ($body !== []) {
-            $this->client->call('PATCH', 'v1/domains/'.self::normal($domain).'/contacts', $body);
+            $this->client->call('PATCH', 'v1/domains/'.self::segment($domain).'/contacts', $body);
             unset($this->domains[self::normal($domain)]);
         }
     }
@@ -176,13 +176,13 @@ class GoDaddyRegistrar implements ChecksAvailability, DomainRegistrar, ManagesDo
     {
         $name = self::normal($domain);
 
-        return $this->domains[$name] ??= $this->client->call('GET', 'v1/domains/'.$name);
+        return $this->domains[$name] ??= $this->client->call('GET', 'v1/domains/'.rawurlencode($name));
     }
 
     /** @param  array<string, mixed>  $changes */
     private function update(string $domain, array $changes): void
     {
-        $this->client->call('PATCH', 'v1/domains/'.self::normal($domain), $changes);
+        $this->client->call('PATCH', 'v1/domains/'.self::segment($domain), $changes);
         unset($this->domains[self::normal($domain)]);
     }
 
@@ -244,6 +244,12 @@ class GoDaddyRegistrar implements ChecksAvailability, DomainRegistrar, ManagesDo
             'phone' => $contact['phone'] ?? '',
             'email' => $contact['email'] ?? '',
         ]);
+    }
+
+    /** The domain as a piece of the API's path. */
+    private static function segment(string $domain): string
+    {
+        return rawurlencode(self::normal($domain));
     }
 
     private static function normal(string $domain): string

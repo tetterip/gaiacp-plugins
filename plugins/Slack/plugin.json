@@ -1,5 +1,5 @@
 {
-    "version": "1.0.3",
+    "version": "1.0.4",
     "requires": "0.1.0",
     "class": "Plugins\\Slack\\SlackPlugin",
     "name": "Slack",
