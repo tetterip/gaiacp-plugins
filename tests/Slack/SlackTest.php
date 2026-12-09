@@ -68,6 +68,14 @@ class SlackTest extends TestCase
         $this->assertSame(ChatMessage::SENT, $message->fresh()->status);
     }
 
+    public function test_a_clients_text_cannot_mention_the_channel(): void
+    {
+        $message = (new \Plugins\Slack\SlackPlugin)->message(new \App\Chat\ChatLine('ticket.opened', '🎫', 'New ticket <!here>', 'Subject: <!channel> & more', null, 'info'));
+
+        $this->assertSame('🎫 New ticket &lt;!here&gt;: Subject: &lt;!channel&gt; &amp; more', $message['text']);
+        $this->assertStringNotContainsString('<!', $message['blocks'][0]['text']['text']);
+    }
+
     public function test_nothing_is_queued_while_off_without_a_url_or_after_a_rollback(): void
     {
         config(['gaiacp.slack.webhook_url' => self::SLACK, 'gaiacp.slack.events' => ['payment.recorded']]);

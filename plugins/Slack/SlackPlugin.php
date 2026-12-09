@@ -50,7 +50,7 @@ class SlackPlugin extends ChatPlugin
         $link = $line->url ? "\n<{$line->url}|".$escape(__('Open in GaiaCP')).'>' : '';
 
         return [
-            'text' => "{$line->emoji} {$line->title}: {$line->text}",
+            'text' => "{$line->emoji} ".$escape("{$line->title}: {$line->text}"),
             'blocks' => [[
                 'type' => 'section',
                 'text' => ['type' => 'mrkdwn', 'text' => "{$line->emoji} *".$escape($line->title)."*\n".$escape($line->text).$link],

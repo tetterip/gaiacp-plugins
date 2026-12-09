@@ -45,6 +45,7 @@ class OllamaSettings extends ChatCompletionsSettings
             TextInput::make('ollama.base_url')
                 ->label('Address')
                 ->url()
+                ->startsWith(['http://', 'https://'])
                 ->required()
                 ->placeholder('http://localhost:11434/v1')
                 ->helperText(__('Ollama\'s OpenAI-compatible address, ending in /v1.'))

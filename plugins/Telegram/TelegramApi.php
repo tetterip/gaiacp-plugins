@@ -35,7 +35,7 @@ class TelegramApi
             $response = Http::timeout(15)
                 ->connectTimeout(5)
                 ->acceptJson()
-                ->withMiddleware(ModuleLogger::middleware('telegram', $method, [$this->token]))
+                ->withMiddleware(ModuleLogger::middleware('telegram', $method, [$this->token, self::webhookSecret($this->token)]))
                 ->post(self::BASE.$this->token.'/'.$method, $params);
         } catch (Throwable $e) {
             throw new RuntimeException(__('Could not reach Telegram: :error', ['error' => str_replace($this->token, '…', $e->getMessage())]), previous: $e);
