@@ -1,6 +1,6 @@
 {
     "format": 1,
-    "generated_at": "2026-12-07T06:50:58Z",
+    "generated_at": "2026-12-09T13:36:51Z",
     "plugins": [
         {
             "folder": "Aade",
@@ -240,6 +240,17 @@
             "official": true,
             "versions": [
                 {
+                    "version": "1.0.2",
+                    "requires": "0.1.0",
+                    "php": "8.3",
+                    "released_at": "2026-12-09T13:36:51Z",
+                    "url": "zips/GoDaddy-1.0.2.zip",
+                    "sha256": "1133f9c0d0e600ab11966047c10dfa8781ec5b9802e621ace57a8481aae2d4a0",
+                    "size": 13053,
+                    "changelog": "- The domain is URL-encoded where it is part of the API address.",
+                    "source": "6725f2896153867f9cdec959650daf07a947c195410b502aaa9ddfb3a924c75d"
+                },
+                {
                     "version": "1.0.1",
                     "requires": "0.1.0",
                     "php": "8.3",
@@ -431,6 +442,17 @@
             "official": true,
             "versions": [
                 {
+                    "version": "1.0.2",
+                    "requires": "0.3.1",
+                    "php": "8.3",
+                    "released_at": "2026-12-09T13:36:51Z",
+                    "url": "zips/Ollama-1.0.2.zip",
+                    "sha256": "49c0c12539f98151ad060ffc8ada2917ae00213e60ff1fcd3cc9241faf89648e",
+                    "size": 11198,
+                    "changelog": "- The address must start with http:// or https://.",
+                    "source": "35dfa93e66d6472791ac439142a91e0c24e08f71433cae0f6ff3be9455246395"
+                },
+                {
                     "version": "1.0.1",
                     "requires": "0.3.1",
                     "php": "8.3",
@@ -519,6 +541,17 @@
             "official": true,
             "versions": [
                 {
+                    "version": "1.0.4",
+                    "requires": "0.1.0",
+                    "php": "8.3",
+                    "released_at": "2026-12-09T13:36:51Z",
+                    "url": "zips/Slack-1.0.4.zip",
+                    "sha256": "e61a56048b90b333a7fd6525b4608d3463efc02c027d4e2f4a41def19fd48542",
+                    "size": 7547,
+                    "changelog": "- The notification's preview text is escaped like the message itself, so a ticket subject such as `<!channel>` no longer\n  mentions the whole channel.",
+                    "source": "4da36f36660a05af00d03bc89f319d4fa9939b2bf870eccf5ff333b8d6f61813"
+                },
+                {
                     "version": "1.0.3",
                     "requires": "0.1.0",
                     "php": "8.3",
@@ -550,6 +583,17 @@
             "licence": "GPL-3.0-or-later",
             "official": true,
             "versions": [
+                {
+                    "version": "1.0.8",
+                    "requires": "0.12.0",
+                    "php": "8.3",
+                    "released_at": "2026-12-09T13:36:51Z",
+                    "url": "zips/Telegram-1.0.8.zip",
+                    "sha256": "d1f8d8f2ecba4c49273e4c578d17bbbb253d2ec3b03619085101b5850033a92d",
+                    "size": 26172,
+                    "changelog": "- The webhook's secret, sent to Telegram when Commands are turned on, is masked in the module log like the bot token.",
+                    "source": "421c45a36d59ad5285bb86a869a4f9597f0b7171005032a52310ad3e44223b76"
+                },
                 {
                     "version": "1.0.7",
                     "requires": "0.12.0",
