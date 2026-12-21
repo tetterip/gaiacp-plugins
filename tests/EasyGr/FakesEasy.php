@@ -3,6 +3,7 @@
 namespace Tests\Plugins\EasyGr;
 
 use App\Models\Registrar;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Plugins\EasyGr\EasyRegistrar;
@@ -25,6 +26,9 @@ trait FakesEasy
 
     /** @var list<array<string, mixed>> action 33's entries: {tld, min_period, min_buy, min_ren, transfer, redemption} */
     protected array $easyTldPrices = [];
+
+    /** easy.gr registers the domain, but its answer never arrives. */
+    protected bool $easyAnswerLost = false;
 
     /** The registrar account the fake answers for; sells .gr, .com and .com.gr. */
     protected Registrar $easyRegistrar;
@@ -67,7 +71,7 @@ trait FakesEasy
                         'ns' => array_values(array_filter([$params['ns1'], $params['ns2'], $params['ns3'], $params['ns4']])),
                     ];
 
-                    return $ok();
+                    return $this->easyAnswerLost ? throw new ConnectionException('cURL error 28: Operation timed out') : $ok();
                 case EasyRegistrar::TRANSFER:
                     return $ok();
                 case EasyRegistrar::RENEW:

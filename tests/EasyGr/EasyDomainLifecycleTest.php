@@ -86,11 +86,18 @@ class EasyDomainLifecycleTest extends TestCase
     public function test_a_retry_after_a_timeout_does_not_register_twice(): void
     {
         $service = $this->pendingDomain();
-        $this->easyDomains['acme.gr'] = ['expires' => '2027-10-09'];
+        $this->easyAnswerLost = true;
+
+        try {
+            app(DomainLifecycle::class)->activate($service);
+            $this->fail('Expected a ProvisioningException');
+        } catch (ProvisioningException) {
+            $this->assertSame(ServiceStatus::Pending, $service->refresh()->status);
+        }
 
         app(DomainLifecycle::class)->activate($service);
 
-        $this->assertNotContains(EasyRegistrar::REGISTER, $this->easyActions());
+        $this->assertCount(1, array_keys($this->easyActions(), EasyRegistrar::REGISTER, true));
         $this->assertSame(ServiceStatus::Active, $service->refresh()->status);
     }
 
