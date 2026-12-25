@@ -1,6 +1,6 @@
 {
     "format": 1,
-    "generated_at": "2026-12-22T07:28:14Z",
+    "generated_at": "2026-12-25T23:33:36Z",
     "plugins": [
         {
             "folder": "Aade",
@@ -163,6 +163,17 @@
             "licence": "GPL-3.0-or-later",
             "official": true,
             "versions": [
+                {
+                    "version": "1.1.2",
+                    "requires": "0.1.0",
+                    "php": "8.3",
+                    "released_at": "2026-12-25T23:33:36Z",
+                    "url": "zips/Enhance-1.1.2.zip",
+                    "sha256": "a05254afca77fcd01aa058a17f6c05205d3f93a43368e833632a5f83254e66ed",
+                    "size": 17132,
+                    "changelog": "- A new service goes only under the Enhance customer GaiaCP made for the client. When Enhance already has a login with\n  the client's email, the set up stops and says what to do, instead of using that login\n- A site made elsewhere is still found by its owner's email and its domain; its customer becomes the client's once an\n  admin adds it as an active service or turns on \"Use the account that is already there\"\n- Log in to the control panel and Change password refuse a service that moved here from another client, as its\n  subscription is still under that client's customer\n- A set up that stopped before the new customer got its owner goes on with the same customer and login",
+                    "source": "1f81e537ba245900fa64920894e01c1a58271624b89f5ede6de3bf14213aad5c"
+                },
                 {
                     "version": "1.1.1",
                     "requires": "0.1.0",
