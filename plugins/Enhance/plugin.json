@@ -1,5 +1,5 @@
 {
-    "version": "1.1.1",
+    "version": "1.1.2",
     "requires": "0.1.0",
     "class": "Plugins\\Enhance\\EnhancePlugin",
     "name": "Enhance",
