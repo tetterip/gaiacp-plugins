@@ -2,6 +2,7 @@
 
 namespace Plugins\Enhance;
 
+use App\Enums\ServiceStatus;
 use App\Models\Client;
 use App\Models\Server;
 use App\Models\Service;
@@ -20,7 +21,12 @@ use Illuminate\Support\Facades\DB;
  * owned by a login with the client's email; each hosting service is a subscription of that customer to a plan (the
  * service's package = the plan's name) with one website for the service's domain. Enhance knows these by ids, kept in
  * `enhance_customers` (client + server → organisation) and `enhance_accounts` (service → subscription and website).
- * A customer made elsewhere is found by its owner's email, a subscription by its website's domain.
+ *
+ * A client's email address doesn't prove that an Enhance customer or login with that email is theirs, and the login
+ * opens every site of its customer. So a new service only goes under a customer GaiaCP made for the client; when the
+ * email is already used in Enhance, the set up stops. A site made elsewhere is found by its owner's email and its
+ * domain together, and becomes the client's (with its customer) once an admin says so: the service is active, or is
+ * linked with "Use the account that is already there".
  *
  * The client's Enhance login is one for all their services on the server: its password is the first service's, and
  * Change password changes it for all of them (their stored passwords too).
@@ -154,7 +160,7 @@ class EnhanceProvisioner implements HostingProvisioner, ListsAccounts
      */
     public function changePassword(Service $service, string $password): void
     {
-        $account = $this->existing($service);
+        $account = $this->ownCustomers($service);
         $loginId = $this->owner($account->org_id)['loginId'] ?? null;
 
         if (blank($loginId)) {
@@ -176,7 +182,7 @@ class EnhanceProvisioner implements HostingProvisioner, ListsAccounts
     /** A one-time sign-in link for the customer's owner (Enhance's SSO). */
     public function loginUrl(Service $service, string $clientIp): string
     {
-        $account = $this->existing($service);
+        $account = $this->ownCustomers($service);
         $memberId = $this->owner($account->org_id)['id'] ?? null;
 
         if (blank($memberId)) {
@@ -267,7 +273,10 @@ class EnhanceProvisioner implements HostingProvisioner, ListsAccounts
         return $accounts;
     }
 
-    /** The service's subscription on this server: remembered, else found by its domain under the client's customer. */
+    /**
+     * The service's subscription on this server: remembered, else found by its domain under the client's customer, or
+     * under one whose owner has the client's email (kept as theirs only once the service is no longer pending).
+     */
     private function account(Service $service): ?object
     {
         $account = DB::table('enhance_accounts')->where('service_id', $service->id)->where('server_id', $this->server->id)->first();
@@ -276,12 +285,21 @@ class EnhanceProvisioner implements HostingProvisioner, ListsAccounts
             return $account;
         }
 
-        $orgId = $this->knownCustomerOrg($service->client);
+        $own = $this->customer($service->client)?->org_id;
+        $orgId = $own ?? $this->customerWithEmail($service->client);
         $domain = DomainName::toAscii($service->domain);
         $website = $orgId ? collect($this->websites($orgId))->first(fn (array $w) => strcasecmp((string) $w['domain'], $domain) === 0 && $w['subscription_id'] !== null) : null;
 
         if ($website === null) {
             return null;
+        }
+
+        if ($own === null && $service->status === ServiceStatus::Pending) {
+            return (object) ['org_id' => $orgId, 'subscription_id' => $website['subscription_id'], 'website_id' => $website['id']];
+        }
+
+        if ($own === null) {
+            $this->rememberCustomer($service->client, $orgId);
         }
 
         $this->remember($service, $orgId, $website['subscription_id'], $website['id']);
@@ -293,6 +311,22 @@ class EnhanceProvisioner implements HostingProvisioner, ListsAccounts
     {
         return $this->account($service)
             ?? throw new ProvisioningException("There is no Enhance subscription for {$service->label} on {$this->server->name}.");
+    }
+
+    /**
+     * The same, for what opens or changes the login of its customer, which has all their sites: refused for a service
+     * that moved here from another client, as its subscription is still under that client's customer.
+     */
+    private function ownCustomers(Service $service): object
+    {
+        $account = $this->existing($service);
+        $clients = DB::table('enhance_customers')->where('server_id', $this->server->id)->where('org_id', $account->org_id)->pluck('client_id');
+
+        if ($clients->isNotEmpty() && ! $clients->contains($service->client_id)) {
+            throw new ProvisioningException("The subscription of {$service->label} belongs to the Enhance customer of another client, whose login opens all their sites. GaiaCP doesn't open or change that login for this client.");
+        }
+
+        return $account;
     }
 
     /** @return array<string, mixed>|null the subscription, or null when Enhance no longer has it */
@@ -310,13 +344,20 @@ class EnhanceProvisioner implements HostingProvisioner, ListsAccounts
     private function customerOrg(Service $service, string $password): string
     {
         $client = $service->client;
+        $customer = $this->customer($client) ?? $this->customerOfOtherServices($service);
 
-        if ($orgId = $this->knownCustomerOrg($client)) {
-            if ($other = $this->siblings($service, $orgId)->first(fn (Service $s) => filled($s->password))) {
+        if ($customer) {
+            if ($other = $this->siblings($service, $customer->org_id)->first(fn (Service $s) => filled($s->password))) {
                 $service->update(['password' => $other->password]);
             }
 
-            return $orgId;
+            $this->makeOwner($customer);
+
+            return $customer->org_id;
+        }
+
+        if ($this->customerWithEmail($client) || $this->loginExists($client)) {
+            throw new ProvisioningException("Enhance already has a login with the email {$client->email}, which GaiaCP did not make for this client, so nothing was created. If it is theirs, first add a site they already have there to this client in GaiaCP, as an active service on {$this->server->name} with its domain. If nothing uses that login, delete it in Enhance and try again.");
         }
 
         $name = $client->company ?: $client->name;
@@ -324,56 +365,72 @@ class EnhanceProvisioner implements HostingProvisioner, ListsAccounts
             ?? throw new ProvisioningException('Enhance created the customer but did not return its id.');
 
         try {
-            $loginId = $this->loginFor($client, $orgId, $password);
-            $this->api->post("/orgs/{$orgId}/members", ['loginId' => $loginId, 'roles' => ['Owner']]);
+            $loginId = self::id($this->api->post('/logins', ['email' => $client->email, 'name' => $client->name, 'password' => $password], ['orgId' => $orgId], secrets: [$password]))
+                ?? throw new ProvisioningException('Enhance created the login but did not return its id.');
         } catch (ProvisioningException $e) {
             rescue(fn () => $this->api->delete("/orgs/{$orgId}"), report: false);
 
             throw $e;
         }
 
-        DB::table('enhance_customers')->updateOrInsert(
-            ['server_id' => $this->server->id, 'client_id' => $client->id],
-            ['org_id' => $orgId, 'created_at' => now(), 'updated_at' => now()],
-        );
+        $this->makeOwner($this->rememberCustomer($client, $orgId, $loginId));
 
         return $orgId;
     }
 
-    /** A new login for the client's email, or the one Enhance already has for it. */
-    private function loginFor(Client $client, string $orgId, string $password): string
+    /** Makes the login of a new customer its owner; nothing to do once it is. */
+    private function makeOwner(object $customer): void
     {
-        try {
-            $login = $this->api->post('/logins', ['email' => $client->email, 'name' => $client->name, 'password' => $password], ['orgId' => $orgId], secrets: [$password]);
-
-            return self::id($login) ?? throw new ProvisioningException('Enhance created the login but did not return its id.');
-        } catch (ProvisioningException $e) {
-            $existing = collect($this->items(rescue(fn () => $this->api->get('/logins', ['limit' => 500]), [], report: false)))
-                ->first(fn (array $login) => strcasecmp((string) ($login['email'] ?? ''), (string) $client->email) === 0);
-
-            return self::id($existing ?? []) ?? throw $e;
+        if ($customer->pending_login_id === null) {
+            return;
         }
+
+        $this->api->post("/orgs/{$customer->org_id}/members", ['loginId' => $customer->pending_login_id, 'roles' => ['Owner']]);
+        DB::table('enhance_customers')->where('id', $customer->id)->update(['pending_login_id' => null, 'updated_at' => now()]);
     }
 
-    /** The client's customer on this server: remembered, else one whose owner has the client's email. */
-    private function knownCustomerOrg(Client $client): ?string
+    /** Whether Enhance already has a login with the client's email, also outside this organisation's customers. */
+    private function loginExists(Client $client): bool
     {
-        $orgId = DB::table('enhance_customers')->where('server_id', $this->server->id)->where('client_id', $client->id)->value('org_id');
+        return collect($this->items(rescue(fn () => $this->api->get('/logins', ['limit' => 500]), [], report: false)))
+            ->contains(fn (array $login) => strcasecmp((string) ($login['email'] ?? ''), (string) $client->email) === 0);
+    }
 
-        if ($orgId) {
-            return $orgId;
-        }
+    /** The customer GaiaCP keeps for the client on this server. */
+    private function customer(Client $client): ?object
+    {
+        return DB::table('enhance_customers')->where('server_id', $this->server->id)->where('client_id', $client->id)->first();
+    }
 
+    /** The client's customer through a site of theirs made elsewhere that an admin added here and was not looked up yet. */
+    private function customerOfOtherServices(Service $service): ?object
+    {
+        Service::query()
+            ->where('client_id', $service->client_id)->where('server_id', $this->server->id)->whereKeyNot($service->id)
+            ->whereIn('status', [ServiceStatus::Active, ServiceStatus::Suspended])
+            ->get()
+            ->each(fn (Service $other) => $this->account($other));
+
+        return $this->customer($service->client);
+    }
+
+    /** The id of a customer in Enhance whose owner has the client's email. */
+    private function customerWithEmail(Client $client): ?string
+    {
         $customer = collect($this->items($this->api->get("/orgs/{$this->masterOrg()}/customers", ['limit' => 500], timeout: 60)))
             ->first(fn (array $customer) => strcasecmp((string) ($customer['ownerEmail'] ?? ''), (string) $client->email) === 0);
 
-        if (! $customer || ! ($orgId = self::id($customer))) {
-            return null;
-        }
+        return self::id($customer);
+    }
 
-        DB::table('enhance_customers')->insert(['server_id' => $this->server->id, 'client_id' => $client->id, 'org_id' => $orgId, 'created_at' => now(), 'updated_at' => now()]);
+    private function rememberCustomer(Client $client, string $orgId, ?string $pendingLoginId = null): object
+    {
+        DB::table('enhance_customers')->insert([
+            'server_id' => $this->server->id, 'client_id' => $client->id, 'org_id' => $orgId, 'pending_login_id' => $pendingLoginId,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
 
-        return $orgId;
+        return $this->customer($client);
     }
 
     /** @return array<string, mixed> the customer's owner (an active member with the Owner role) */
@@ -440,8 +497,7 @@ class EnhanceProvisioner implements HostingProvisioner, ListsAccounts
             : (string) $id;
     }
 
-    /** The client's other services with a subscription under the same customer here. */
-    /** @return Collection<int, Service> */
+    /** @return Collection<int, Service> the client's other services with a subscription under the same customer here */
     private function siblings(Service $service, string $orgId): Collection
     {
         $ids = DB::table('enhance_accounts')->where('server_id', $this->server->id)->where('org_id', $orgId)->where('service_id', '!=', $service->id)->pluck('service_id');

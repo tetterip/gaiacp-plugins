@@ -56,6 +56,9 @@ class EnhanceLifecycleTest extends TestCase
 
     private bool $rejectToken = false;
 
+    /** Adding a customer's owner fails, as when the answer is an error halfway through a set up. */
+    private bool $failMembers = false;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -156,6 +159,10 @@ class EnhanceLifecycleTest extends TestCase
         }
 
         if (preg_match('#^/orgs/([^/]+)/members$#', $path, $x)) {
+            if ($method === 'POST' && $this->failMembers) {
+                return Http::response(['code' => 'internal'], 500);
+            }
+
             if ($method === 'POST') {
                 $this->customers[$x[1]]['members'][] = ['id' => 'member-'.$this->next++, 'loginId' => $body['loginId'], 'roles' => $body['roles'], 'isActive' => true];
                 $this->customers[$x[1]]['ownerEmail'] = $this->logins[$body['loginId']]['email'];
@@ -341,6 +348,112 @@ class EnhanceLifecycleTest extends TestCase
         $accounts = $enhance->accounts();
         $this->assertCount(1, $accounts);
         $this->assertSame(['bakeryshop', 'bakery-shop.gr', 'Pro', true], [$accounts[0]->username, $accounts[0]->domain, $accounts[0]->package, $accounts[0]->suspended]);
+    }
+
+    /** A customer with one site and its owner's login, made in Enhance by hand or by something else than GaiaCP. */
+    private function customerOf(string $email, string $domain): void
+    {
+        $this->logins['login-x'] = ['email' => $email, 'password' => 'their-own'];
+        $this->customers['org-x'] = ['name' => 'Someone', 'ownerEmail' => $email, 'members' => [['id' => 'member-x', 'loginId' => 'login-x', 'roles' => ['Owner'], 'isActive' => true]]];
+        $this->subscriptions['77'] = ['orgId' => 'org-x', 'planId' => 2, 'isSuspended' => false];
+        $this->websites['site-x'] = ['orgId' => 'org-x', 'domain' => $domain, 'subscriptionId' => 77];
+    }
+
+    private function assertCreateRefused(Service $service, string $message): void
+    {
+        try {
+            $this->lifecycle->create($service);
+            $this->fail('Expected the set up to stop');
+        } catch (ProvisioningException $e) {
+            $this->assertStringContainsString($message, $e->getMessage());
+        }
+
+        $this->assertSame(ServiceStatus::Pending, $service->refresh()->status);
+    }
+
+    public function test_a_customer_with_the_clients_email_is_not_used_for_a_new_service(): void
+    {
+        $this->customerOf('Maria@example.com', 'their-site.gr');
+        $service = $this->pending();
+
+        $this->assertCreateRefused($service, 'Enhance already has a login with the email maria@example.com');
+
+        $this->assertCount(1, $this->customers);
+        $this->assertCount(1, $this->subscriptions);
+        $this->assertDatabaseCount('enhance_customers', 0);
+        $this->assertSame('their-own', $this->logins['login-x']['password']);
+
+        // Neither is a login without a customer here
+        $this->customers = [];
+        $this->assertCreateRefused($service, 'Enhance already has a login with the email maria@example.com');
+        $this->assertSame([], array_values($this->customers));
+        $this->assertCount(1, $this->logins);
+    }
+
+    public function test_a_site_there_already_waits_for_an_admin_and_then_brings_its_customer(): void
+    {
+        $this->customerOf('maria@example.com', 'bakery-shop.gr');
+        $service = $this->pending();
+
+        $this->assertCreateRefused($service, 'which GaiaCP did not create for this service');
+        $this->assertDatabaseCount('enhance_customers', 0);
+        $this->assertDatabaseCount('enhance_accounts', 0);
+
+        // Still not the client's: an order for another domain does not go under that customer
+        $second = $this->pending(['domain' => 'second.gr'], $service->client);
+        $this->assertCreateRefused($second, 'Enhance already has a login with the email');
+
+        // The admin says it is theirs ("Use the account that is already there"): new services join it
+        $this->lifecycle->create($service, linkExisting: true);
+        $this->assertSame(ServiceStatus::Active, $service->refresh()->status);
+        $this->lifecycle->create($second);
+
+        $this->assertSame(['org-x', 'org-x'], array_column($this->subscriptions, 'orgId'));
+        $this->assertCount(1, $this->customers);
+    }
+
+    public function test_a_set_up_that_stopped_before_the_owner_goes_on_with_the_same_login(): void
+    {
+        $this->failMembers = true;
+        $service = $this->pending();
+        $this->assertCreateRefused($service, 'internal');
+
+        $this->failMembers = false;
+        $this->lifecycle->create($service);
+
+        $this->assertSame(ServiceStatus::Active, $service->refresh()->status);
+        $this->assertCount(1, $this->customers);
+        $this->assertCount(1, $this->logins);
+        $this->assertSame('maria@example.com', collect($this->customers)->first()['ownerEmail']);
+        $this->assertCount(1, collect($this->customers)->first()['members']);
+
+        // Done once: a second service adds no owner
+        $this->lifecycle->create($this->pending(['domain' => 'second.gr'], $service->client));
+        $this->assertCount(1, collect($this->customers)->first()['members']);
+    }
+
+    public function test_a_service_moved_to_another_client_does_not_open_the_old_clients_login(): void
+    {
+        $service = $this->pending();
+        $this->lifecycle->create($service);
+        $password = $service->refresh()->password;
+        $service->update(['client_id' => Client::factory()->create(['email' => 'nikos@example.com'])->id]);
+        $enhance = app(ProvisionerFactory::class)->forServer($this->server);
+
+        foreach ([fn () => $enhance->loginUrl($service->fresh(), '198.51.100.7'), fn () => $enhance->changePassword($service->fresh(), 'NewPassword123')] as $call) {
+            try {
+                $call();
+                $this->fail('Expected a refusal');
+            } catch (ProvisioningException $e) {
+                $this->assertStringContainsString('belongs to the Enhance customer of another client', $e->getMessage());
+            }
+        }
+
+        $this->assertSame($password, collect($this->logins)->first()['password']);
+
+        // The subscription itself is still managed
+        $enhance->suspendAccount($service->fresh(), 'Overdue');
+        $this->assertTrue(collect($this->subscriptions)->first()['isSuspended']);
     }
 
     public function test_compare_lists_subscriptions_billed_nowhere_by_domain(): void

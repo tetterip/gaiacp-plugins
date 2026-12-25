@@ -2,6 +2,16 @@
 
 Every version of this plugin, newest first. The version is in `plugin.json`; it is installed from the plugin catalogue.
 
+## [1.1.2] - 2026-12-25
+
+- A new service goes only under the Enhance customer GaiaCP made for the client. When Enhance already has a login with
+  the client's email, the set up stops and says what to do, instead of using that login
+- A site made elsewhere is still found by its owner's email and its domain; its customer becomes the client's once an
+  admin adds it as an active service or turns on "Use the account that is already there"
+- Log in to the control panel and Change password refuse a service that moved here from another client, as its
+  subscription is still under that client's customer
+- A set up that stopped before the new customer got its owner goes on with the same customer and login
+
 ## [1.1.1] - 2026-11-17
 
 - Moved out of GaiaCP into the plugin catalogue: install it under Settings → System → Plugin catalogue. An install that
